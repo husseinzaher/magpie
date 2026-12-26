@@ -1197,6 +1197,11 @@ type Settings struct {
 	// opening was too slow to have by default (the owner, 10-21: "太卡");
 	// one who turned it on keeps it on (LightweightOn).
 	Lightweight *bool `json:"lightweight,omitempty"`
+	// ResponseCost puts what a request cost in the reply's usage (cost and
+	// cost_details) and in the X-Magpie-Cost header of a whole reply
+	// (gateway's response_cost.go). Nil is on; false leaves every reply as
+	// the vendor's, byte for byte (ResponseCostOn).
+	ResponseCost *bool `json:"response_cost,omitempty"`
 	// GPURendering is Linux's Settings › General › Advanced › GPU
 	// rendering: whether WebKitGTK composites the pages on the GPU, read
 	// at the app's start (gui's webkit_linux.go). Nil is magpie's pick for
@@ -2649,6 +2654,9 @@ func CarryPerModel(in, cur *Settings) {
 // model with a larger one, unless FullContext: Codex's own for OpenAI's
 // models that can take more.
 const WorkingWindow = 272000
+
+// ResponseCostOn says whether replies carry their cost: unless turned off.
+func (s Settings) ResponseCostOn() bool { return s.ResponseCost == nil || *s.ResponseCost }
 
 // LightweightOn says whether lightweight mode is on: only when the user
 // turned it on. It was on for a user who never chose, since a hidden
