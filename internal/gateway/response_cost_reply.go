@@ -2,6 +2,7 @@ package gateway
 
 import (
 	"bytes"
+	"mime"
 	"net/http"
 	"strconv"
 	"strings"
@@ -30,8 +31,10 @@ type costReply struct {
 
 func (c *costReply) decide(code int) {
 	c.decided = true
-	c.hold = code == http.StatusOK &&
-		strings.HasPrefix(c.Header().Get("Content-Type"), "application/json")
+	// an encoded body cannot be spliced: it goes through as it came
+	mt, _, _ := mime.ParseMediaType(c.Header().Get("Content-Type"))
+	c.hold = code == http.StatusOK && c.Header().Get("Content-Encoding") == "" &&
+		strings.EqualFold(mt, "application/json")
 }
 
 func (c *costReply) WriteHeader(code int) {

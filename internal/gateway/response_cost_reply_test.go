@@ -2,11 +2,11 @@ package gateway
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"regexp"
 	"strings"
 	"testing"
 
@@ -145,14 +145,12 @@ func TestReplyErrorUnchangedCost(t *testing.T) {
 	}
 }
 
-var costFields = regexp.MustCompile(`,"cost":[^,]*,"cost_details":\{"attempts":\[[^\]]*\],[^}]*\}`)
-
 // with the setting off the reply is the one magpie wrote before: and
 // with it on, it differs only by the two fields added to usage
 func TestReplySettingOffUnchanged(t *testing.T) {
 	setup(t, provider.Chat, &fake{ctype: "application/json", reply: costChatReply})
 	priceReplies(t, anyModelCosts(0.004218))
-	on := costPost(t, "/v1/chat/completions", costChatRequest)
+	costPost(t, "/v1/chat/completions", costChatRequest)
 
 	st := settings.Load()
 	off := false
@@ -170,9 +168,45 @@ func TestReplySettingOffUnchanged(t *testing.T) {
 	if _, ok := got.Header()["X-Magpie-Cost"]; ok {
 		t.Fatal("header with the setting off")
 	}
-	stripped := costFields.ReplaceAll(on.Body.Bytes(), nil)
-	if !bytes.Equal(stripped, got.Body.Bytes()) {
-		t.Fatalf("on, less the cost:\n%s\noff:\n%s", stripped, got.Body)
+	// the vendor's body, with the one change magpie always makes: the
+	// model named as the client asked for it
+	want := strings.Replace(costChatReply, `"model":"m1"`, `"model":"fake/m1"`, 1)
+	if got.Body.String() != want {
+		t.Fatalf("off:\n%s\nwant what the vendor sent:\n%s", got.Body, want)
+	}
+}
+
+func costHolds(ctype, encoding string) bool {
+	rec := httptest.NewRecorder()
+	_, tap := withCostTap(context.Background())
+	cr := &costReply{ResponseWriter: rec, tap: tap}
+	if ctype != "" {
+		cr.Header().Set("Content-Type", ctype)
+	}
+	if encoding != "" {
+		cr.Header().Set("Content-Encoding", encoding)
+	}
+	cr.WriteHeader(200)
+	return cr.hold
+}
+
+func TestReplyContentEncodingPassesThrough(t *testing.T) {
+	if costHolds("application/json", "gzip") {
+		t.Fatal("held an encoded body")
+	}
+	if !costHolds("application/json", "") {
+		t.Fatal("plain JSON not held")
+	}
+}
+
+func TestReplyContentTypeCaseAndParams(t *testing.T) {
+	for _, ct := range []string{"application/json; charset=utf-8", "Application/JSON", "APPLICATION/json;charset=UTF-8"} {
+		if !costHolds(ct, "") {
+			t.Fatalf("%q not held", ct)
+		}
+	}
+	if costHolds("text/event-stream", "") || costHolds("application/jsonl", "") {
+		t.Fatal("held a non-JSON reply")
 	}
 }
 
