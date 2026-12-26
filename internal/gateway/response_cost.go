@@ -18,19 +18,6 @@ type costTapKey struct{}
 type costTap struct {
 	mu   sync.Mutex
 	recs []usage.Record
-	// tapped is closed, and replaced, at each record: a stream's usage
-	// line waits on it (costStream)
-	tapped chan struct{}
-}
-
-// next is closed when the tap's next record comes.
-func (t *costTap) next() <-chan struct{} {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	if t.tapped == nil {
-		t.tapped = make(chan struct{})
-	}
-	return t.tapped
 }
 
 // withCostTap returns ctx carrying a new tap, and the tap.
@@ -50,10 +37,6 @@ func tapCostCtx(ctx context.Context, rec usage.Record) {
 	if t, _ := ctx.Value(costTapKey{}).(*costTap); t != nil {
 		t.mu.Lock()
 		t.recs = append(t.recs, rec)
-		if t.tapped != nil {
-			close(t.tapped)
-			t.tapped = nil
-		}
 		t.mu.Unlock()
 	}
 }

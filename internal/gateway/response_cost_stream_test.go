@@ -285,6 +285,53 @@ func TestStreamHeldLineGoesAtCostHoldMax(t *testing.T) {
 	}
 }
 
+// a failover's first try is recorded, the last one never is before the
+// hold runs out: the usage line goes without a cost, not with the first
+// try's alone
+func TestStreamTimeoutCarriesNoPartialCost(t *testing.T) {
+	old := costHoldMax
+	costHoldMax = 20 * time.Millisecond
+	t.Cleanup(func() { costHoldMax = old })
+	cr, rec, tap := streamReply(t)
+	priceReplies(t, anyModelCosts(1))
+	tap(usage.Record{Model: "a", Status: 500, Error: "boom", HandedOn: true})
+	io.WriteString(cr, costChatStream)
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		cr.stream.mu.Lock()
+		got := rec.Body.String()
+		cr.stream.mu.Unlock()
+		if got == costChatStream {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("held past costHoldMax, or changed:\n%s", got)
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	tap(usage.Record{Model: "b", Status: 200})
+	cr.end()
+	if rec.Body.String() != costChatStream {
+		t.Fatalf("changed after it went:\n%s", rec.Body)
+	}
+}
+
+// a try writes several rows (its own, then its web searches): the usage
+// line counts every one, not just the first
+func TestStreamCostCountsEveryRowOfTheTry(t *testing.T) {
+	cr, rec, tap := streamReply(t)
+	priceReplies(t, fixedCost(map[string]float64{"m1": 0.001, "search": 0.002}))
+	io.WriteString(cr, costChatStream)
+	tap(usage.Record{Model: "m1", Input: 12, Status: 200})
+	time.Sleep(10 * time.Millisecond)
+	tap(usage.Record{Model: "search", Kind: "web_search", Status: 200})
+	cr.end()
+	data := streamData(rec.Body.String())
+	if u := usageAt(t, data[len(data)-2], "usage"); u["cost"] != 0.003 {
+		t.Fatalf("usage %+v", u)
+	}
+}
+
 // hangUpOn is an agent that hangs up once mark has reached it.
 type hangUpOn struct {
 	*httptest.ResponseRecorder

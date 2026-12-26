@@ -107,7 +107,7 @@ func (s *costStream) whole(l []byte) error {
 		s.held, s.heldPath = l, path
 		s.gen++
 		s.wg.Add(1)
-		go s.await(s.tap.next(), s.gen)
+		go s.await(s.gen)
 		return nil
 	}
 	_, err := s.w.Write(l)
@@ -139,14 +139,18 @@ func (s *costStream) flush() {
 // record; a test sets it.
 var costHoldMax = time.Second
 
-// await sends held line gen once the tap's next record (ch) comes, or at
-// costHoldMax, unless it was sent already or the stream ended.
-func (s *costStream) await(ch <-chan struct{}, gen int) {
+// await sends held line gen unchanged at costHoldMax, unless it was sent
+// already or the stream ended. The cost goes in only at end, when the
+// handler has returned: a try writes several rows (its own, an advisor's,
+// its web searches), and pricing at the first would leave the rest out;
+// a line sent at the timeout may be missing a try (a failover's last, a
+// relay's that comes after the hang-up, #1978), so it carries no cost
+// rather than a wrong one.
+func (s *costStream) await(gen int) {
 	defer s.wg.Done()
 	t := time.NewTimer(costHoldMax)
 	defer t.Stop()
 	select {
-	case <-ch:
 	case <-t.C:
 	case <-s.stop:
 		return
@@ -156,7 +160,8 @@ func (s *costStream) await(ch <-chan struct{}, gen int) {
 	if s.done || s.gen != gen || s.held == nil {
 		return
 	}
-	s.sendHeld()
+	_ = s.release()
+	_ = http.NewResponseController(s.w).Flush()
 }
 
 // sendHeld writes the held usage line, the request's cost in its usage

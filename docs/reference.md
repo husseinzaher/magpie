@@ -3573,8 +3573,10 @@ models are named `provider/model`.
   carries `X-Magpie-Cost` (the same number, absent when unpriced). A
   stream carries it in the usage it already sends: Chat's last chunk
   when the client set `stream_options.include_usage`, Responses'
-  `response.completed`; that one line waits up to a second for the try's
-  record. A gateway-key caller is told too. Turn it off with the
+  `response.completed`; that line, and what follows it (`[DONE]`), waits
+  up to a second for the request to end, and goes without the cost if it
+  has not (a relay that holds its connection open until the client hangs
+  up always takes that second). A gateway-key caller is told too. Turn it off with the
   `response_cost` setting (on by default); off, replies are as the
   vendor sent them. The Codex backend, Copilot and WebSocket Responses
   paths don't carry it.
