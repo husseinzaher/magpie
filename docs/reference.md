@@ -3561,6 +3561,23 @@ models are named `provider/model`.
   `input` and `instructions` are masked as your redaction settings say;
   the answer is audio, so a masked value is read aloud as its
   placeholder.
+- A conversation's reply on `/v1/chat/completions` or `/v1/responses`
+  (and their paths without `/v1`) says what the request cost, at the
+  Usage page's prices, in its `usage`: `cost` in US dollars, rounded to
+  6 decimals, and `cost_details` with `priced`, `currency` (`"USD"`),
+  `source` (`"estimate"`) and `attempts`, one per try (`model`, `cost`,
+  `priced`, `outcome` `"ok"` or `"failed"`), a web search or page read
+  the request ran among them. A routed request that moved on pays for
+  every try, so `cost` is their sum. When any try has no known price,
+  `cost` is `null` and `priced` false, never 0. A whole reply also
+  carries `X-Magpie-Cost` (the same number, absent when unpriced). A
+  stream carries it in the usage it already sends: Chat's last chunk
+  when the client set `stream_options.include_usage`, Responses'
+  `response.completed`; that one line waits up to a second for the try's
+  record. A gateway-key caller is told too. Turn it off with the
+  `response_cost` setting (on by default); off, replies are as the
+  vendor sent them. The Codex backend, Copilot and WebSocket Responses
+  paths don't carry it.
 - Every reply names who answered in `X-Magpie-Provider` (the provider)
   and `X-Magpie-Model` (`provider/model`), and so does the usage log. A
   conversation's reply, a stream too, also says its route's id in
