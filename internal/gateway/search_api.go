@@ -360,6 +360,7 @@ func (s *Server) logSearch(ctx context.Context, rec usage.Record, query string, 
 		rec.Status = http.StatusOK
 	}
 	s.keepSearch(ctx, &rec, start)
+	tapCostCtx(ctx, rec) // the reply's cost (response_cost.go)
 	budget.Append(rec)
 }
 

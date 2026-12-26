@@ -106,3 +106,13 @@ func TestCostRoundsSixDecimals(t *testing.T) {
 		t.Fatalf("got %v", got.Cost)
 	}
 }
+
+func TestCostWebSearchCounted(t *testing.T) {
+	ctx, tap := withCostTap(context.Background())
+	tapCost(costReq(ctx), usage.Record{Model: "a", Input: 10, Status: 200})
+	tapCostCtx(ctx, usage.Record{Model: "search", Kind: "web_search", Source: usage.SourceSearch, Status: 200})
+	got, ok := tap.Total(fixedCost(map[string]float64{"a": 0.002, "search": 0.005}))
+	if !ok || got.Cost == nil || *got.Cost != 0.007 || len(got.Attempts) != 2 {
+		t.Fatalf("got %+v", got)
+	}
+}

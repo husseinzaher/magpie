@@ -28,8 +28,13 @@ func withCostTap(ctx context.Context) (context.Context, *costTap) {
 
 // tapCost records rec on r's tap; a request without one is not asked for
 // its cost, and this does nothing.
-func tapCost(r *http.Request, rec usage.Record) {
-	if t, _ := r.Context().Value(costTapKey{}).(*costTap); t != nil {
+func tapCost(r *http.Request, rec usage.Record) { tapCostCtx(r.Context(), rec) }
+
+// tapCostCtx is tapCost where only the request's context is at hand: the
+// web search rows (search_native.go, search_api.go), which are appended
+// beside the attempt's own and are part of what the request cost.
+func tapCostCtx(ctx context.Context, rec usage.Record) {
+	if t, _ := ctx.Value(costTapKey{}).(*costTap); t != nil {
 		t.mu.Lock()
 		t.recs = append(t.recs, rec)
 		t.mu.Unlock()
