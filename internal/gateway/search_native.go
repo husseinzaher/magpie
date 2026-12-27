@@ -193,8 +193,10 @@ const maxNativeSearchRows = 20
 func logNativeSearches(ctx context.Context, n int, at time.Time, agent, providerID, host, model string) {
 	who := access.Caller(ctx)
 	for range min(n, maxNativeSearchRows) {
-		budget.Append(usage.Record{Time: at, Agent: cmp.Or(agent, "magpie"), Kind: "web_search", Source: usage.SourceSearch,
+		rec := usage.Record{Time: at, Agent: cmp.Or(agent, "magpie"), Kind: "web_search", Source: usage.SourceSearch,
 			Provider: providerID, Host: host, Requested: model, Model: model, Status: http.StatusOK,
-			CallerKeyID: who.KeyID, CallerKeyName: who.KeyName, CallerIssuerID: who.IssuerID()})
+			CallerKeyID: who.KeyID, CallerKeyName: who.KeyName, CallerIssuerID: who.IssuerID()}
+		tapCostCtx(ctx, rec) // the reply's cost (response_cost.go)
+		budget.Append(rec)
 	}
 }

@@ -3458,6 +3458,13 @@ func (s *Server) handle(from provider.Protocol) http.HandlerFunc {
 		if !ok {
 			return
 		}
+		// a whole reply of Chat or Responses carries what the request cost
+		// (response_cost_reply.go)
+		if from == provider.Chat || from == provider.Responses {
+			var done func()
+			w, r, done = withReplyCost(w, r, from, body)
+			defer done()
+		}
 		// Infinitary refuses a reply over a call id such as Kimi's: it is
 		// given one it takes, and the vendor its own (infinitary_ids.go)
 		if agentOf(r) == "infinitary" {

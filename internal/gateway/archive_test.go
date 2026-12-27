@@ -203,7 +203,10 @@ func TestArchiveWholeBodies(t *testing.T) {
 			tmp := t.TempDir()
 			t.Setenv("TMPDIR", tmp)
 			serveOn(t, "fake", "k", []string{"m1"}, longVendor{})
-			settings.Save(settings.Settings{RequestArchive: true})
+			// the archive holds the vendor's reply; the cost magpie adds to the
+			// agent's copy (response_cost_reply.go) is not part of it
+			noCost := false
+			settings.Save(settings.Settings{RequestArchive: true, ResponseCost: &noCost})
 			b := &memBucket{objs: map[string][]byte{}}
 			archiveTo(t, b)
 			s := New()
